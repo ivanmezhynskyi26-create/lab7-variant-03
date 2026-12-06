@@ -25,6 +25,27 @@ def idft_approx(X: np.ndarray, M: int) -> np.ndarray:
 
 def fft_recursive(x: np.ndarray) -> np.ndarray:
     """Рекурсивний алгоритм ШПФ (Кулі — Тьюкі) для N = 2^p."""
-    # TODO: Реалізувати базовий випадок (N <= 1) та рекурсивне розбиття на x[::2] і
-    x[1::2]
+    # TODO: Реалізувати базовий випадок (N <= 1) та рекурсивне розбиття на x[::2] і x[1::2]
     pass
+
+def main():
+    variant=3
+    N=256
+    T=1.0
+    sigma=0.20
+
+    t=np.linspace(0, T, N, endpoint=False)
+    rng=np.random.default_rng(seed=variant)
+    x_clean=10.0+1.8*np.cos(2*np.pi*6*t)+0.6*np.cos(2*np.pi*18*t)
+    noise=rng.normal(0.0, sigma, N)
+    x=x_clean+noise
+    
+    np.savez("signal_data.npz", t=t, x=x)
+    with np.load("signal_data.npz") as data:
+        t_loaded= data["t"]
+        x_loaded = data["x"]
+    print(f"Масив t зчитано коректно: {np.allclose(t, t_loaded)}")
+    print(f"Масив x зчитано коректно: {np.allclose(x, x_loaded)}")
+
+if __name__ == "__main__":
+    main()
