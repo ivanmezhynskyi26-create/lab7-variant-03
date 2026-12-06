@@ -1,3 +1,4 @@
+import time
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -18,15 +19,27 @@ def dft_matrix(x: np.ndarray) -> np.ndarray:
 
 def idft_approx(X: np.ndarray, M: int) -> np.ndarray:
     """Відновлення дійсного сигналу за першими M гармоніками."""
-    # TODO: 1. Створити нульовий комплексний масив X_trunc такої ж форми, як X
-    # TODO: 2. Перенести постійну складову X[0] та симетричні гармоніки [1:M+1] і [-M:]
-    # TODO: 3. Виконати обернене перетворення і повернути дійсну частину (np.real)
-    pass
+    X_trunc = np.zeros_like(X, dtype=np.complex128)
+    X_trunc[0] = X[0]
+    X_trunc[1:M+1] = X[1:M+1]
+    X_trunc[-M:] = X[-M:]
+    N = X.size
+    n = np.arange(N)
+    k = n.reshape((N, 1))
+    W_inv = np.exp(2j * np.pi * k * n / N) / N
+    x_rec = W_inv @ X_trunc
+    return np.real(x_rec)
 
 def fft_recursive(x: np.ndarray) -> np.ndarray:
     """Рекурсивний алгоритм ШПФ (Кулі — Тьюкі) для N = 2^p."""
     # TODO: Реалізувати базовий випадок (N <= 1) та рекурсивне розбиття на x[::2] і x[1::2]
-    pass
+    N = x.size
+    if N <= 1:
+        return x.astype(np.complex128)
+    even = fft_recursive(x[::2])
+    odd = fft_recursive(x[1::2])    
+    factor = np.exp(-2j * np.pi * np.arange(N // 2) / N) * odd
+    return np.concatenate([even + factor, even - factor])
 
 def main():
     variant=3
@@ -46,6 +59,35 @@ def main():
         x_loaded = data["x"]
     print(f"Масив t зчитано коректно: {np.allclose(t, t_loaded)}")
     print(f"Масив x зчитано коректно: {np.allclose(x, x_loaded)}")
+    
+    X_dft=dft_matrix(x_loaded)
+    X_fft=fft_recursive(x_loaded)
+    X_np=np.fft.fft(x_loaded)
+    is_dft_ok=np.allclose(X_dft, X_np)
+    is_fft_ok=np.allclose(X_fft, X_np)
+    print(f"Пряме ДПФ (dft_matrix) == np.fft.fft: {is_dft_ok}")
+    print(f"ШПФ (fft_recursive) == np.fft.fft: {is_fft_ok}")
+
+    x_1024=rng.random(1024)
+
+    t0=time.perf_counter()
+    dft_matrix(x_1024)
+    t_dft=time.perf_counter()-t0
+
+    t0=time.perf_counter()
+    fft_recursive(x_1024)
+    t_fft=time.perf_counter()-t0
+
+    speedup=t_dft/t_fft
+
+    t0=time.perf_counter()
+    np.fft.fft(x_1024)
+    t_fft_p=time.perf_counter()-t0
+
+    print(f"Час ДПФ (N=1024): {t_dft*1000:.2f} мс")
+    print(f"Час ШПФ (N=1024): {t_fft*1000:.2f} мс")
+    print(f"Прискорення ШПФ:  у {speedup:.1f} разів")
+    print(f"Еталонний час: {t_fft_p*1000:.2f} мс")
 
 if __name__ == "__main__":
     main()
