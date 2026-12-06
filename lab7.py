@@ -32,7 +32,6 @@ def idft_approx(X: np.ndarray, M: int) -> np.ndarray:
 
 def fft_recursive(x: np.ndarray) -> np.ndarray:
     """Рекурсивний алгоритм ШПФ (Кулі — Тьюкі) для N = 2^p."""
-    # TODO: Реалізувати базовий випадок (N <= 1) та рекурсивне розбиття на x[::2] і x[1::2]
     N = x.size
     if N <= 1:
         return x.astype(np.complex128)
@@ -46,6 +45,7 @@ def main():
     N=256
     T=1.0
     sigma=0.20
+    rmse_max=0.22
 
     t=np.linspace(0, T, N, endpoint=False)
     rng=np.random.default_rng(seed=variant)
@@ -84,10 +84,24 @@ def main():
     np.fft.fft(x_1024)
     t_fft_p=time.perf_counter()-t0
 
-    print(f"Час ДПФ (N=1024): {t_dft*1000:.2f} мс")
+    print(f"\nЧас ДПФ (N=1024): {t_dft*1000:.2f} мс")
     print(f"Час ШПФ (N=1024): {t_fft*1000:.2f} мс")
     print(f"Прискорення ШПФ:  у {speedup:.1f} разів")
     print(f"Еталонний час: {t_fft_p*1000:.2f} мс")
+
+    M_values = np.arange(1, N // 2 + 1)
+    rmse_list = []
+    for M in M_values:
+        x_rec = idft_approx(X_fft, int(M))
+        rmse=np.sqrt(np.mean((x - x_rec) ** 2))
+        rmse_list.append(rmse)
+    rmse_values = np.array(rmse_list)
+    valid_M = M_values[rmse_values <= rmse_max]
+    M_opt = int(valid_M[0])
+
+    print(f"\nПохибка при M1=6:  {rmse_values[5]:.4f}")
+    print(f"Похибка при M2=14: {rmse_values[13]:.4f}")
+    print(f"Оптимальна кількість гармонік = {M_opt} (RMSE={rmse_values[M_opt-1]:.4f})")
 
 if __name__ == "__main__":
     main()
