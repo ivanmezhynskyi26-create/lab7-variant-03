@@ -12,17 +12,18 @@ plt.rcParams["grid.alpha"] = 0.7
 def dft_matrix(x: np.ndarray) -> np.ndarray:
     """Еталон векторизованого прямого ДПФ без циклів (через Broadcasting)."""
     N = x.size
-    n = np.arange(N)
-    k = n.reshape((N, 1))
-    W = np.exp(-2j * np.pi * k * n / N)
-    return W @ x
+    n = np.arange(N)  # Вектор часових відліків [0, 1, ..., N-1]
+    k = n.reshape((N, 1))  # Стовпець частотних індексів для broadcast
+    W = np.exp(-2j * np.pi * k * n / N)  # Формування матриці поворотних множників W_N^(k*n)
+    return W @ x  # Матричне множення 
 
 def idft_approx(X: np.ndarray, M: int) -> np.ndarray:
     """Відновлення дійсного сигналу за першими M гармоніками."""
     X_trunc = np.zeros_like(X, dtype=np.complex128)
+    # Зберігаємо постійну складову (нульову частоту) та M симетричних гармонік
     X_trunc[0] = X[0]
-    X_trunc[1:M+1] = X[1:M+1]
-    X_trunc[-M:] = X[-M:]
+    X_trunc[1:M+1] = X[1:M+1]  # Додатні частоти
+    X_trunc[-M:] = X[-M:]  # Комплексно-спряжені від'ємні частоти
     N = X.size
     n = np.arange(N)
     k = n.reshape((N, 1))
@@ -35,8 +36,10 @@ def fft_recursive(x: np.ndarray) -> np.ndarray:
     N = x.size
     if N <= 1:
         return x.astype(np.complex128)
+    # Розділення масиву на парні та непарні індекси («проріджування за часом»)
     even = fft_recursive(x[::2])
-    odd = fft_recursive(x[1::2])    
+    odd = fft_recursive(x[1::2])  
+    # Обчислення поворотних множників та об'єднання результатів  
     factor = np.exp(-2j * np.pi * np.arange(N // 2) / N) * odd
     return np.concatenate([even + factor, even - factor])
 
@@ -76,10 +79,12 @@ def build_visual_report(
     x_m2 = idft_approx(X, M2)
     x_opt = idft_approx(X, M_opt)
 
+    # Отримання значень похибки RMSE для вибраних кількостей гармонік
     rmse_m1 = rmse_values[M1-1]
     rmse_m2 = rmse_values[M2-1]
     rmse_opt = rmse_values[M_opt-1]
 
+    # Відображення зашумлених вимірів та відновлених кривих
     ax_osc.scatter(t, x, color="gray", alpha=0.45, s=12, label="Виміри датчика (з шумом)")
     ax_osc.plot(t, x_m1, linestyle="--", color="red", linewidth=1.3, label=f"M₁ = {M1} (RMSE = {rmse_m1:.2f} В)")
     ax_osc.plot(t, x_m2, linestyle="-.", color="orange", linewidth=1.3, label=f"M₂ = {M2} (RMSE = {rmse_m2:.2f} В)")
@@ -94,7 +99,7 @@ def build_visual_report(
     ax_spec=axs["spec"]
     half_N=N//2
     freqs=np.fft.fftfreq(N, t[1]-t[0])[:half_N]
-    amplitudes=(2.0/N) * np.abs(X[:half_N])
+    amplitudes=(2.0/N) * np.abs(X[:half_N])  # Нормування амплітуд
     amplitudes[0]/=2.0  # Постійна складова (10.0 В на 0 Гц) не подвоюється
 
     ax_spec.bar(freqs, amplitudes, width=0.65, color="green", edgecolor="black", linewidth=0.5)
@@ -104,6 +109,7 @@ def build_visual_report(
     peak_freq = freqs[peak_idx]
     peak_amp = amplitudes[peak_idx]
 
+    # Виноска зі стрілкою для основної гармоніки
     ax_spec.annotate(
         f"f₁ = {peak_freq:.0f} Гц\n(A = {peak_amp:.2f} В)",
         xy=(peak_freq, peak_amp),
@@ -112,6 +118,7 @@ def build_visual_report(
         fontsize=8.5, fontweight="bold"
     )
 
+    # Інформаційне вікно з результатами вимірювання швидкодії
     ax_spec.text(
         0.97, 0.96, bench_text,
         transform=ax_spec.transAxes,
@@ -131,6 +138,7 @@ def build_visual_report(
     ax_rmse.axhline(rmse_max, color="gray", linestyle="--", linewidth=1.2, label=f"Поріг ({rmse_max:.2f} В)")
     ax_rmse.scatter([M_opt], [rmse_opt], color="crimson", zorder=5, s=35)
 
+    # Анотація точки оптимальної кількості гармонік на графіку
     ax_rmse.annotate(
         f"M_opt = {M_opt}\n(RMSE = {rmse_opt:.4f} В)",
         xy=(M_opt, rmse_opt),
@@ -140,7 +148,7 @@ def build_visual_report(
         bbox=dict(boxstyle="round,pad=0.3", facecolor="mistyrose", edgecolor="lightcoral", alpha=0.9)
     )
 
-    ax_rmse.set_yscale("log")
+    ax_rmse.set_yscale("log")  # Логарифмічний масштаб по осі Y для наочності спаду похибки
     ax_rmse.set_title("Похибка апроксимації залежно від кількості гармонік")
     ax_rmse.set_xlabel("Кількість гармонік M")
     ax_rmse.set_ylabel("RMSE, В (log)")
@@ -148,10 +156,11 @@ def build_visual_report(
 
     # 4. Гістограма залишків при M_opt 
     ax_hist = axs["hist"]
-    residuals = x - x_opt
+    residuals = x - x_opt  # Різниця між вхідним сигналом та відновленим
 
     ax_hist.hist(residuals, bins=18, density=True, color="skyblue", edgecolor="white", alpha=0.85, label="Залишки e")
 
+    # Побудова теоретичної кривої нормального розподілу поверх гістограми
     mu_res, std_res = np.mean(residuals), np.std(residuals)
     e_grid = np.linspace(residuals.min() - 0.05, residuals.max() + 0.05, 200)
     pdf_norm = (1.0 / (std_res * np.sqrt(2 * np.pi))) * np.exp(-0.5 * ((e_grid - mu_res) / std_res) ** 2)
@@ -171,27 +180,31 @@ def build_visual_report(
     plt.show()
 
 def main():
+    """Задання значень та перевірка працездатності"""
     variant=3
-    N=256
-    T=1.0
-    sigma=0.20
-    rmse_max=0.22
-    M1=6
-    M2=14
+    N=256  # Кількість відліків
+    T=1.0  # Тривалість вимірювання, секунди
+    sigma=0.20  # Стандартне відхилення гаусового шуму, вольти
+    rmse_max=0.22  # Гранично допустима похибка апроксимації, вольти
+    M1=6  # Контрольна кількість гармонік №1
+    M2=14  # Контрольна кількість гармонік №2
 
+    # 1. Формування сигналу з нормальним шумом
     t=np.linspace(0, T, N, endpoint=False)
     rng=np.random.default_rng(seed=variant)
     x_clean=10.0+1.8*np.cos(2*np.pi*6*t)+0.6*np.cos(2*np.pi*18*t)
     noise=rng.normal(0.0, sigma, N)
     x=x_clean+noise
-    
+
+    # 2. Збереження даних у бінарний архів NumPy та перевірка цілісності зчитування
     np.savez("signal_data.npz", t=t, x=x)
     with np.load("signal_data.npz") as data:
         t_loaded= data["t"]
         x_loaded = data["x"]
     print(f"Масив t зчитано коректно: {np.allclose(t, t_loaded)}")
     print(f"Масив x зчитано коректно: {np.allclose(x, x_loaded)}")
-    
+
+    # 3. Верифікація власних алгоритмів ДПФ та ШПФ порівняно з бібліотечним np.fft.fft
     X_dft=dft_matrix(x_loaded)
     X_fft=fft_recursive(x_loaded)
     X_np=np.fft.fft(x_loaded)
@@ -200,6 +213,7 @@ def main():
     print(f"Пряме ДПФ (dft_matrix) == np.fft.fft: {is_dft_ok}")
     print(f"ШПФ (fft_recursive) == np.fft.fft: {is_fft_ok}")
 
+    # 4. Тестування швидкодії (бенчмарк) на масиві з 1024 елементів
     x_1024=rng.random(1024)
 
     t0=time.perf_counter()
@@ -210,7 +224,7 @@ def main():
     fft_recursive(x_1024)
     t_fft=time.perf_counter()-t0
 
-    speedup=t_dft/t_fft
+    speedup=t_dft/t_fft  # Коефіцієнт прискорення ШПФ відносно ДПФ
 
     t0=time.perf_counter()
     np.fft.fft(x_1024)
@@ -221,15 +235,16 @@ def main():
     print(f"Прискорення ШПФ:  у {speedup:.1f} разів")
     print(f"Еталонний час: {t_fft_p*1000:.2f} мс")
 
+    # 5. Пошук оптимальної кількості гармонік M_opt 
     M_values = np.arange(1, N // 2 + 1)
     rmse_list = []
     for M in M_values:
-        x_rec = idft_approx(X_fft, int(M))
+        x_rec = idft_approx(X_fft, M)
         rmse=np.sqrt(np.mean((x - x_rec) ** 2))
         rmse_list.append(rmse)
     rmse_values = np.array(rmse_list)
     valid_M = M_values[rmse_values <= rmse_max]
-    M_opt = int(valid_M[0])
+    M_opt = valid_M[0]  # Мінімальне M, при якому похибка не перевищує поріг
 
     print(f"\nПохибка при {M1}:  {rmse_values[M1-1]:.4f}")
     print(f"Похибка при {M2}: {rmse_values[M2-1]:.4f}")
@@ -243,6 +258,7 @@ def main():
         f"• Прискорення ШПФ: {speedup:.1f}×"
     )
 
+    # 6. Побудова, відображення та збереження комплексного графічного звіту
     build_visual_report(
         t=t_loaded,
         x=x_loaded,
